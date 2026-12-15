@@ -1,0 +1,43 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    strategy:
+      matrix:
+        node: [20, 22]
+    services:
+      postgres:
+        image: postgres:17-alpine
+        env:
+          POSTGRES_USER: mulligan
+          POSTGRES_PASSWORD: mulligan
+          POSTGRES_DB: mulligan
+        ports: ["5432:5432"]
+        options: >-
+          --health-cmd "pg_isready -U mulligan -d mulligan"
+          --health-interval 2s --health-timeout 3s --health-retries 30
+    env:
+      # Set, so tests/prisma.test.ts runs against the service instead of skipping.
+      DATABASE_URL: postgresql://mulligan:mulligan@localhost:5432/mulligan
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: ${{ matrix.node }}
+          cache: npm
+      - run: npm ci                 # also runs `prisma generate` (prepare)
+      - run: npm run typecheck
+      - run: npx prisma migrate deploy
+      - run: npm test
+      - run: npm run build
+      - name: Demos
+        run: |
+          npm run demo:travel
+          npm run demo:coding
+          npm run demo:recovery

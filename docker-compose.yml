@@ -1,0 +1,26 @@
+# Local Postgres for the Prisma stores (agent-mulligan/prisma).
+#   npm run db:up      start and wait until healthy
+#   npm run test:db    start, migrate, run the Prisma integration tests
+#   npm run db:down    stop (add -v to drop the data volume)
+services:
+  postgres:
+    image: postgres:17-alpine
+    container_name: agent-mulligan-postgres
+    environment:
+      POSTGRES_USER: mulligan
+      POSTGRES_PASSWORD: mulligan
+      POSTGRES_DB: mulligan
+    ports:
+      # Host port 5433 so it doesn't clash with a Postgres already on 5432.
+      - "${POSTGRES_PORT:-5433}:5432"
+    volumes:
+      - agent-mulligan-pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U mulligan -d mulligan"]
+      interval: 2s
+      timeout: 3s
+      retries: 30
+    restart: unless-stopped
+
+volumes:
+  agent-mulligan-pgdata:

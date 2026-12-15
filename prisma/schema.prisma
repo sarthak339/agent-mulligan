@@ -1,0 +1,123 @@
+// agent-mulligan persistence (PostgreSQL). See PLAN.md section 3.
+// Generate: npm run prisma:generate   Migrate: npm run prisma:migrate
+
+generator client {
+  provider            = "prisma-client"
+  output              = "../src/generated/prisma"
+  moduleFormat        = "esm"
+  importFileExtension = "js"
+}
+
+datasource db {
+  provider = "postgresql"
+}
+
+/// Append-only write-ahead log (production step 5). UPDATE/DELETE are revoked in the migration.
+model SagaJournal {
+  id             BigInt      @id @default(autoincrement())
+  sagaId         String      @map("saga_id")
+  ts             DateTime    @default(now()) @db.Timestamptz(3)
+  event          String
+  step           Int?
+  tool           String?
+  args           Json?
+  result         Json?
+  idempotencyKey String?     @map("idempotency_key")
+  reversibility  String?
+  /// Every other field of the record (reason, error, plan...).
+  data           Json?
+  checkpoint     SagaCheckpoint?
+
+  @@index([sagaId, id])
+  @@index([idempotencyKey])
+  @@map("saga_journal")
+}
+
+/// Memory snapshot stored next to its journal position (production step 3).
+model SagaCheckpoint {
+  sagaId    String       @map("saga_id")
+  /// The step this snapshot precedes.
+  step      Int
+  memory    Json
+  digest    String
+  storeRefs Json         @default("{}") @map("store_refs")
+  journalId BigInt?      @unique @map("journal_id")
+  journal   SagaJournal? @relation(fields: [journalId], references: [id], onDelete: Restrict)
+  createdAt DateTime     @default(now()) @map("created_at") @db.Timestamptz(3)
+
+  @@id([sagaId, step])
+  @@map("saga_checkpoint")
+}
+
+/// Lessons that survive every rollback, per agent (production step 9).
+model AgentLesson {
+  id        String   @id @default(uuid())
+  agentId   String   @map("agent_id")
+  sagaId    String?  @map("saga_id")
+  lesson    String
+  data      Json?
+  createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
+
+  @@index([agentId, createdAt])
+  @@map("agent_lesson")
+}
+
+enum DeadLetterKind {
+  stuck_undo
+  in_doubt
+  blocked_by_pivot
+}
+
+enum DeadLetterStatus {
+  open
+  resolved
+}
+
+/// Escalations with an owner: stuck undos, unreconciled in-doubt steps, pivot-blocked rollbacks (steps 7, 8).
+model DeadLetter {
+  id             String           @id @default(uuid())
+  sagaId         String           @map("saga_id")
+  step           Int?
+  tool           String
+  kind           DeadLetterKind
+  error          String
+  owner          String?
+  idempotencyKey String?          @map("idempotency_key")
+  args           Json?
+  result         Json?
+  status         DeadLetterStatus @default(open)
+  resolution     String?
+  resolvedBy     String?          @map("resolved_by")
+  resolvedAt     DateTime?        @map("resolved_at") @db.Timestamptz(3)
+  createdAt      DateTime         @default(now()) @map("created_at") @db.Timestamptz(3)
+
+  @@index([status, createdAt])
+  @@index([sagaId])
+  @@map("dead_letter")
+}
+
+enum ApprovalStatus {
+  pending
+  approved
+  denied
+  expired
+}
+
+/// Asynchronous human approvals; no answer before expiresAt means deny (production step 4).
+model ApprovalRequest {
+  id        String         @id @default(uuid())
+  sagaId    String?        @map("saga_id")
+  tool      String
+  args      Json
+  reason    String
+  policy    String?
+  status    ApprovalStatus @default(pending)
+  decidedBy String?        @map("decided_by")
+  note      String?
+  expiresAt DateTime       @map("expires_at") @db.Timestamptz(3)
+  decidedAt DateTime?      @map("decided_at") @db.Timestamptz(3)
+  createdAt DateTime       @default(now()) @map("created_at") @db.Timestamptz(3)
+
+  @@index([status, createdAt])
+  @@map("approval_request")
+}
