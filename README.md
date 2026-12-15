@@ -1,5 +1,8 @@
 # Mulligan: do-overs for AI agents
 
+[![CI](https://github.com/sarthak339/agent-mulligan/actions/workflows/ci.yml/badge.svg)](https://github.com/sarthak339/agent-mulligan/actions/workflows/ci.yml)
+[![License: Apache-2.0](https://img.shields.io/badge/license-Apache--2.0-blue.svg)](LICENSE)
+
 *A mulligan is a free second try: the bad shot doesn't count, you take it again.*
 
 **`agent-mulligan` is checkpoint & rollback middleware for AI agents, for Node.js + the official MCP TypeScript SDK.**
